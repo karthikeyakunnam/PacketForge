@@ -1,0 +1,35 @@
+FROM python:3.11-slim
+
+# Install system dependencies for Scapy live sniffing and PostgreSQL connectivity
+RUN apt-get update && apt-get install -y \
+    libpcap-dev \
+    tcpdump \
+    gcc \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy dependency configuration files first to optimize docker caching
+COPY requirements.txt .
+COPY web-requirements.txt .
+
+# Install all backend libraries
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir -r web-requirements.txt \
+    && pip install --no-cache-dir psycopg2-binary pyjwt fpdf2 requests
+
+# Copy backend application source
+COPY src/ ./src/
+COPY web/ ./web/
+
+# Make sure directories exist for uploads/reports
+RUN mkdir -p uploads reports
+
+EXPOSE 5000
+
+ENV PYTHONUNBUFFERED=1
+ENV FLASK_ENV=production
+
+# Run as root inside container to allow Scapy to bind raw socket interfaces
+CMD ["python3", "web/app.py"]

@@ -1,0 +1,29 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.ipynb_checkpoints
+
+# Environment
+.venv
+venv/
+ENV/
+env/
+
+# Databases
+*.db
+*.sqlite
+
+# PacketForge Local Storage Directories
+uploads/*
+!uploads/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# IDE configs & OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo

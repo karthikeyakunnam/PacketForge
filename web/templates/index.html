@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PacketForge - Enterprise Network Traffic Analysis & SOC Platform</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet Map CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+
+    <!-- JWT AUTH OVERLAY SCREEN -->
+    <div id="auth-overlay" class="auth-overlay show">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h2>📡 PacketForge</h2>
+                <p>Enterprise Network Traffic Analysis & SOC Platform</p>
+            </div>
+            
+            <div class="auth-tabs">
+                <button id="tab-login" class="auth-tab active">SIGN IN</button>
+                <button id="tab-register" class="auth-tab">REGISTER</button>
+            </div>
+            
+            <form id="auth-form">
+                <div class="form-group">
+                    <label for="auth-username">Username</label>
+                    <input type="text" id="auth-username" required placeholder="e.g. admin">
+                </div>
+                <div class="form-group">
+                    <label for="auth-password">Password</label>
+                    <input type="password" id="auth-password" required placeholder="••••••••">
+                </div>
+                <div class="form-group register-only hidden">
+                    <label for="auth-role">Role Authorization</label>
+                    <select id="auth-role">
+                        <option value="Viewer">Viewer (Read-Only)</option>
+                        <option value="Analyst">Security Analyst</option>
+                        <option value="Admin">System Administrator</option>
+                    </select>
+                </div>
+                <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block">Access Console</button>
+            </form>
+            <div class="auth-footer">
+                <p>Default local credentials: <code>admin</code> / <code>password123</code></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN PLATFORM CONTAINER -->
+    <div id="app-container" class="app-container hidden">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <h2>🛡️ PacketForge</h2>
+                <span class="role-badge" id="user-role-badge">Viewer</span>
+            </div>
+            
+            <nav class="sidebar-menu">
+                <button class="nav-item active" data-tab="live-dashboard">
+                    <span class="icon">📺</span> Live SOC Console
+                </button>
+                <button class="nav-item" data-tab="threat-alerts">
+                    <span class="icon">🚨</span> Threat Alerts <span class="badge badge-danger" id="sidebar-alerts-badge">0</span>
+                </button>
+                <button class="nav-item" data-tab="pcap-analyzer">
+                    <span class="icon">📁</span> PCAP File Analyzer
+                </button>
+                <button class="nav-item" data-tab="threat-hunting">
+                    <span class="icon">🔍</span> Threat Hunting
+                </button>
+                <button class="nav-item" data-tab="asset-inventory">
+                    <span class="icon">🖥️</span> Asset Inventory
+                </button>
+                <button class="nav-item" data-tab="reports-exports">
+                    <span class="icon">📊</span> Reports & Exports
+                </button>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-profile">
+                    <span class="username" id="username-display">User</span>
+                </div>
+                <button id="logout-btn" class="btn btn-secondary btn-block">Sign Out</button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="workspace">
+            <!-- Global Top Header -->
+            <header class="workspace-header">
+                <div>
+                    <h1 id="page-title">Live SOC Console</h1>
+                    <p class="subtitle" id="page-subtitle">Real-time packet sniffing and network security dashboard</p>
+                </div>
+                <div class="system-status">
+                    <span class="status-indicator-dot" id="sniffing-dot"></span>
+                    <span id="system-status-text">Sniffer Offline</span>
+                </div>
+            </header>
+
+            <!-- 1. LIVE DASHBOARD TAB -->
+            <section id="live-dashboard-section" class="tab-section active">
+                <!-- Control Toolbar -->
+                <div class="panel toolbar">
+                    <div class="control-group">
+                        <label for="interface-select">Network Interface</label>
+                        <select id="interface-select">
+                            <option value="">Select interface...</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="protocol-filter">Protocol Filter</label>
+                        <select id="protocol-filter">
+                            <option value="">All Traffic</option>
+                            <option value="tcp">TCP</option>
+                            <option value="udp">UDP</option>
+                            <option value="icmp">ICMP</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="packet-limit">Limit Count</label>
+                        <input type="number" id="packet-limit" min="0" value="0" placeholder="0 = Continuous">
+                    </div>
+                    <div class="control-actions">
+                        <button id="start-btn" class="btn btn-primary">🚀 Start Sniffing</button>
+                        <button id="stop-btn" class="btn btn-danger" disabled>⏹️ Stop Sniffing</button>
+                        <button id="clear-btn" class="btn btn-secondary">🗑️ Reset Metrics</button>
+                    </div>
+                </div>
+
+                <!-- SOC Status Cards -->
+                <div class="stats-cards-grid">
+                    <div class="stat-card">
+                        <span class="stat-label">PACKETS CAPTURED</span>
+                        <h2 id="stats-total-packets">0</h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">BANDWIDTH RATE</span>
+                        <h2 id="stats-packet-rate">0 /s</h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">THREAT DETECTIONS</span>
+                        <h2 id="stats-threats" class="text-danger">0</h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">UNIQUE FLOWS</span>
+                        <h2 id="stats-flows">0</h2>
+                    </div>
+                </div>
+
+                <!-- Grid layout of Map and Charts -->
+                <div class="dashboard-grid">
+                    <!-- Geolocation Attack Map -->
+                    <div class="panel map-panel">
+                        <h3>🗺️ Live Attack Origin Geolocation</h3>
+                        <div id="attack-map" class="map-container"></div>
+                    </div>
+                    
+                    <!-- Protocol Distribution -->
+                    <div class="panel chart-panel">
+                        <h3>📊 Traffic Protocol Distribution</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="protocolChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Bandwidth Time Series -->
+                    <div class="panel time-series-panel">
+                        <h3>📈 Sniffing Telemetry Rate (Packets / 3s)</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="bandwidthChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Top Talkers Bar Charts -->
+                    <div class="panel chart-panel">
+                        <h3>🔝 Top Traffic Talkers (Source IPs)</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="talkersChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Stream Log Table -->
+                <div class="panel packets-stream-panel">
+                    <div class="panel-header">
+                        <h3>📺 Live Packet Stream Log</h3>
+                        <div class="table-controls">
+                            <input type="text" id="stream-table-search" placeholder="Search logs (IP, info)...">
+                            <label><input type="checkbox" id="auto-scroll" checked> Auto-Scroll</label>
+                        </div>
+                    </div>
+                    <div class="table-scrollable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Protocol</th>
+                                    <th>Source IP</th>
+                                    <th>Destination IP</th>
+                                    <th>Length</th>
+                                    <th>Location</th>
+                                    <th>Info</th>
+                                </tr>
+                            </thead>
+                            <tbody id="live-packets-body">
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted italic">Click "Start Sniffing" to capture packets.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. THREAT ALERTS SECTION -->
+            <section id="threat-alerts-section" class="tab-section">
+                <div class="alerts-layout">
+                    <!-- Severity Breakdown Widgets -->
+                    <div class="stats-cards-grid">
+                        <div class="stat-card border-critical">
+                            <span class="stat-label">CRITICAL</span>
+                            <h2 id="alert-cnt-critical" class="text-critical">0</h2>
+                        </div>
+                        <div class="stat-card border-high">
+                            <span class="stat-label">HIGH</span>
+                            <h2 id="alert-cnt-high" class="text-high">0</h2>
+                        </div>
+                        <div class="stat-card border-medium">
+                            <span class="stat-label">MEDIUM</span>
+                            <h2 id="alert-cnt-medium" class="text-medium">0</h2>
+                        </div>
+                        <div class="stat-card border-low">
+                            <span class="stat-label">LOW</span>
+                            <h2 id="alert-cnt-low" class="text-low">0</h2>
+                        </div>
+                    </div>
+
+                    <!-- Detections Timeline and Info -->
+                    <div class="panel">
+                        <h3>🚨 Real-time IDS Threat Detections Timeline</h3>
+                        <div class="alert-timeline" id="alerts-timeline-container">
+                            <div class="no-data-msg text-center text-muted py-10">No threat alerts registered in database. Good security posture!</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. PCAP ANALYZER SECTION -->
+            <section id="pcap-analyzer-section" class="tab-section">
+                <div class="pcap-layout">
+                    <!-- Drop Zone -->
+                    <div class="panel drag-drop-panel" id="pcap-drop-zone">
+                        <div class="drop-content">
+                            <span class="large-icon">📤</span>
+                            <h3>Drag & Drop Wireshark Captures</h3>
+                            <p class="text-muted">Supports .pcap and .pcapng files up to 50MB</p>
+                            <input type="file" id="pcap-file-input" class="hidden" accept=".pcap,.pcapng">
+                            <button id="pcap-select-btn" class="btn btn-secondary">Select Capture File</button>
+                        </div>
+                    </div>
+
+                    <!-- PCAP Summary Results -->
+                    <div class="panel hidden" id="pcap-results-panel">
+                        <div class="panel-header">
+                            <h3>📊 PCAP Analysis Telemetry Summary</h3>
+                            <button id="pcap-reset-btn" class="btn btn-secondary">Upload Another File</button>
+                        </div>
+                        <div class="pcap-stats-grid">
+                            <div class="stat-item">
+                                <span class="label">Filename:</span>
+                                <span class="value" id="pcap-val-filename">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="label">Total Packets:</span>
+                                <span class="value" id="pcap-val-packets">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="label">Total Bytes:</span>
+                                <span class="value" id="pcap-val-bytes">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="label">Avg Packet Size:</span>
+                                <span class="value" id="pcap-val-size">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="label">Threat Trigger Count:</span>
+                                <span class="value text-danger" id="pcap-val-threats">-</span>
+                            </div>
+                        </div>
+                        
+                        <div class="dashboard-grid">
+                            <div class="panel">
+                                <h4>Protocol Ratios</h4>
+                                <div class="table-scrollable">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Protocol</th>
+                                                <th>Count</th>
+                                                <th>Ratio</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="pcap-protocol-body"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="panel">
+                                <h4>Top Traffic Generators</h4>
+                                <div class="table-scrollable">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>IP Address</th>
+                                                <th>Packets</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="pcap-talkers-body"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. THREAT HUNTING SECTION -->
+            <section id="threat-hunting-section" class="tab-section">
+                <!-- Preset queries -->
+                <div class="panel">
+                    <h3>🔍 Threat Hunting Queries (SOC Playbook)</h3>
+                    <div class="presets-row">
+                        <button class="btn btn-secondary preset-hunt-btn" data-query="Show all traffic from Russia">🇷🇺 Russia Connections</button>
+                        <button class="btn btn-secondary preset-hunt-btn" data-query="Show all ICMP floods">💥 DoS ICMP Floods</button>
+                        <button class="btn btn-secondary preset-hunt-btn" data-query="Show suspicious DNS activity">🌀 DNS Tunneling Alerts</button>
+                    </div>
+                    
+                    <div class="search-input-row">
+                        <input type="text" id="hunting-search-input" placeholder="Type query (e.g. Russia traffic, port scan, 192.168.1.1)...">
+                        <button id="hunting-submit-btn" class="btn btn-primary">Execute Threat Hunt</button>
+                    </div>
+                </div>
+
+                <!-- Query Results -->
+                <div class="dashboard-grid">
+                    <div class="panel">
+                        <h4>Alerts Discovered</h4>
+                        <div class="table-scrollable">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Rule</th>
+                                        <th>Severity</th>
+                                        <th>Source IP</th>
+                                        <th>MITRE Tactic</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hunt-alerts-body">
+                                    <tr><td colspan="4" class="text-center text-muted">Execute hunt to populate alerts.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <div class="panel">
+                        <h4>Correlated Packets</h4>
+                        <div class="table-scrollable">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>Src -> Dst</th>
+                                        <th>Proto</th>
+                                        <th>Info</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hunt-packets-body">
+                                    <tr><td colspan="4" class="text-center text-muted">Execute hunt to correlate raw packets.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. ASSET INVENTORY SECTION -->
+            <section id="asset-inventory-section" class="tab-section">
+                <div class="panel">
+                    <div class="panel-header">
+                        <h3>🖥️ Active Enterprise Asset Inventory</h3>
+                        <p class="text-muted">Tracked devices, physical mac addresses, hostnames, and listening servers.</p>
+                    </div>
+                    <div class="table-scrollable">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>IP Address</th>
+                                    <th>MAC Address</th>
+                                    <th>Resolved Hostname</th>
+                                    <th>Discovered Server Ports</th>
+                                    <th>First Seen</th>
+                                    <th>Last Seen</th>
+                                </tr>
+                            </thead>
+                            <tbody id="assets-table-body">
+                                <tr><td colspan="6" class="text-center text-muted">No assets cataloged. Start capture to inventory devices.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. REPORTS SECTION -->
+            <section id="reports-exports-section" class="tab-section">
+                <div class="dashboard-grid">
+                    <!-- Generate New Report -->
+                    <div class="panel">
+                        <h3>📊 Compile Management Report</h3>
+                        <div class="form-group">
+                            <label for="report-format-select">Document Format</label>
+                            <select id="report-format-select">
+                                <option value="pdf">PDF Report (Styled Document)</option>
+                                <option value="csv">CSV Export (Tabular Flow Log)</option>
+                                <option value="json">JSON Summary (Structured Telemetry)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="report-days-select">Timeframe History</label>
+                            <select id="report-days-select">
+                                <option value="1">Last 24 Hours</option>
+                                <option value="7">Last 7 Days</option>
+                                <option value="30">Last 30 Days</option>
+                            </select>
+                        </div>
+                        <button id="generate-report-btn" class="btn btn-primary btn-block">Generate and Download</button>
+                    </div>
+
+                    <!-- Saved Reports List -->
+                    <div class="panel">
+                        <h3>💾 Report Archives</h3>
+                        <div class="table-scrollable">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Compiled On</th>
+                                        <th>Report Name</th>
+                                        <th>Format</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reports-archive-body">
+                                    <tr><td colspan="4" class="text-center text-muted">No report metadata stored.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- LOADING SPINNER OVERLAY -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-spinner"></div>
+        <p id="loading-overlay-text">Processing analysis...</p>
+    </div>
+
+    <!-- Scripts -->
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet.js CDN -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Dashboard Core app -->
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
